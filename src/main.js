@@ -1,5 +1,6 @@
 
 import { createClient } from '@supabase/supabase-js';
+import { validateAndroidZip } from './validator.js';
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -155,7 +156,7 @@ function render() {
       <main class="card">
         <h1>Guest Dashboard</h1>
         <p>Guest access selected.</p>
-        <p>Guest ZIP upload will be added in a later stage.</p>
+        <p>Guest ZIP upload is not available yet.</p>
         <button id="backBtn" class="primary" type="button">BACK</button>
       </main>
     `;
@@ -198,10 +199,11 @@ async function showDashboard() {
         <input id="zipFile" type="file" accept=".zip,application/zip">
 
         <button id="uploadBtn" class="primary" type="button">
-          UPLOAD ZIP
+          VALIDATE AND UPLOAD ZIP
         </button>
 
         <p id="message" role="status"></p>
+        <div id="validationResults"></div>
 
         <p id="buildStatus">
           APK build engine is not connected yet.
@@ -228,6 +230,9 @@ async function showDashboard() {
     const fileInput = document.querySelector('#zipFile');
     const button = document.querySelector('#uploadBtn');
     const file = fileInput.files[0];
+    const results = document.querySelector('#validationResults');
+
+    results.textContent = '';
 
     if (!file) {
       showMessage('Please select a ZIP file first.');
@@ -239,20 +244,42 @@ async function showDashboard() {
       return;
     }
 
-    const maxSize = 100 * 1024 * 1024;
-
-    if (file.size > maxSize) {
+    if (file.size > 100 * 1024 * 1024) {
       showMessage('File size must be 100 MB or less.');
       return;
     }
 
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const filePath = `${user.id}/${Date.now()}-${safeName}`;
-
     button.disabled = true;
-    showMessage('Uploading ZIP file...');
-
+    showMessage('Checking ZIP file...');
+    
     try {
+      const validation = await validateAndroidZip(file);
+
+      if (validation.errors.length > 0) {
+        results.textContent =
+          'Validation errors: ' + validation.errors.join(' | ');
+      }
+
+      if (validation.warnings.length > 0) {
+        const warningText = document.createElement('p');
+        warningText.textContent =
+          'Warnings: ' + validation.warnings.join(' | ');
+        results.appendChild(warningText);
+      }
+
+      if (!validation.valid) {
+        showMessage('ZIP validation failed. Please check the errors.');
+        return;
+      }
+
+      showMessage(
+        'ZIP structure check passed. ' +
+        validation.fileCount + ' entries found. Uploading...'
+      );
+
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const filePath = `${user.id}/${Date.now()}-${safeName}`;
+
       const { error: uploadError } = await supabase.storage
         .from(BUCKET)
         .upload(filePath, file, {
@@ -263,11 +290,14 @@ async function showDashboard() {
 
       if (uploadError) throw uploadError;
 
-      showMessage('ZIP uploaded successfully!');
+      showMessage('ZIP validated and uploaded successfully!');
+
       document.querySelector('#buildStatus').textContent =
-        'Your ZIP is stored securely. APK build engine is not connected yet.';
+        'ZIP structure check passed. Secure upload complete. ' +
+        'Real APK build engine is the next development stage.';
+
     } catch (uploadError) {
-      showMessage('Upload failed: ' + uploadError.message);
+      showMessage('Operation failed: ' + uploadError.message);
     } finally {
       button.disabled = false;
     }
