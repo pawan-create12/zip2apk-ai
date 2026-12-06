@@ -9,7 +9,8 @@ const supabase = createClient(
 const app = document.querySelector('#app');
 
 function showMessage(message) {
-  document.querySelector('#message').textContent = message;
+  const box = document.querySelector('#message');
+  if (box) box.textContent = message;
 }
 
 function render() {
@@ -25,21 +26,31 @@ function render() {
         <p>Create your account or sign in</p>
 
         <div class="tabs">
-          <button id="loginTab">LOGIN</button>
-          <button id="registerTab">REGISTER</button>
+          <button id="loginTab" type="button">LOGIN</button>
+          <button id="registerTab" type="button">REGISTER</button>
         </div>
 
         <form id="authForm">
           <input id="name" placeholder="Full Name" hidden>
-          <input id="email" type="email" placeholder="Email Address" required>
+          <input id="email" type="email"
+            placeholder="Email Address" required>
           <input id="password" type="password"
-            placeholder="Password (minimum 8 characters)" required minlength="8">
-          <button class="primary" type="submit" id="submitBtn">LOGIN</button>
+            placeholder="Password (minimum 8 characters)"
+            required minlength="8">
+
+          <button class="primary" type="submit" id="submitBtn">
+            LOGIN
+          </button>
         </form>
 
-        <button id="guestBtn" class="guest">CONTINUE AS GUEST</button>
-        <button id="resendBtn" class="guest" type="button">RESEND VERIFICATION EMAIL</button>
-        <button id="resendBtn" class="guest" type="button">RESEND VERIFICATION EMAIL</button>
+        <button id="resendBtn" class="guest" type="button">
+          RESEND VERIFICATION EMAIL
+        </button>
+
+        <button id="guestBtn" class="guest" type="button">
+          CONTINUE AS GUEST
+        </button>
+
         <p id="message" role="status"></p>
       </section>
     </main>
@@ -48,7 +59,10 @@ function render() {
   let register = false;
 
   const name = document.querySelector('#name');
+  const emailInput = document.querySelector('#email');
+  const passwordInput = document.querySelector('#password');
   const submit = document.querySelector('#submitBtn');
+  const resendBtn = document.querySelector('#resendBtn');
 
   document.querySelector('#loginTab').onclick = () => {
     register = false;
@@ -70,8 +84,8 @@ function render() {
     event.preventDefault();
     submit.disabled = true;
 
-    const email = document.querySelector('#email').value.trim();
-    const password = document.querySelector('#password').value;
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
 
     try {
       if (register) {
@@ -90,7 +104,7 @@ function render() {
         showMessage(
           data.session
             ? 'Account created successfully.'
-            : 'Account created. Please verify your email.'
+            : 'Account created. Please verify your email. Use the resend button if needed.'
         );
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -109,26 +123,15 @@ function render() {
     }
   };
 
-  document.querySelector('#guestBtn').onclick = () => {
-    app.innerHTML = `
-      <main class="card">
-        <h1>Guest Dashboard</h1>
-        <p>Guest access selected.</p>
-        <p>APK building will be enabled after the secure build service is connected.</p>
-        <button class="primary" onclick="location.reload()">Back</button>
-      </main>
-    `;
- 
-  document.querySelector('#resendBtn').onclick = async () => {
-    const email = document.querySelector('#email').value.trim();
+  resendBtn.onclick = async () => {
+    const email = emailInput.value.trim();
 
     if (!email) {
-      showMessage('Please enter your email address first.');
+      showMessage('Please enter your registered email address first.');
       return;
     }
 
-    const button = document.querySelector('#resendBtn');
-    button.disabled = true;
+    resendBtn.disabled = true;
 
     try {
       const { error } = await supabase.auth.resend({
@@ -138,40 +141,40 @@ function render() {
 
       if (error) throw error;
 
-      showMessage('Verification email sent. Please check your inbox and spam folder.');
+      showMessage(
+        'Verification email requested. Check your inbox and spam folder.'
+      );
     } catch (error) {
       showMessage(error.message);
     } finally {
-      button.disabled = false;
+      resendBtn.disabled = false;
     }
   };
- };
+
+  document.querySelector('#guestBtn').onclick = () => {
+    app.innerHTML = `
+      <main class="card">
+        <h1>Guest Dashboard</h1>
+        <p>Guest access selected.</p>
+        <p>The secure APK build service will be connected in a later stage.</p>
+        <button id="backBtn" class="primary" type="button">BACK</button>
+      </main>
+    `;
+
+    document.querySelector('#backBtn').onclick = render;
+  };
 }
 
 async function showDashboard() {
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error: userError
+  } = await supabase.auth.getUser();
 
-  if (!user) return render();
-
-  document.querySelector('#resendBtn').onclick = async () => {
-    const email = document.querySelector('#email').value.trim();
-
-    if (!email) {
-      showMessage('Please enter your email address first.');
-      return;
-    }
-
-    const { error } = await supabase.auth.resend({
-      type: 'signup',
-      email
-    });
-
-    if (error) {
-      showMessage(error.message);
-    } else {
-      showMessage('Verification email sent. Please check your inbox and spam folder.');
-    }
-  };
+  if (userError || !user) {
+    render();
+    return;
+  }
 
   const { data: profile, error } = await supabase
     .from('profiles')
@@ -179,26 +182,28 @@ async function showDashboard() {
     .eq('id', user.id)
     .single();
 
-  if (error) {
-    app.innerHTML = `
-      <main class="card">
-        <h2>Account loaded</h2>
-        <p>Profile setup is pending. Please contact the administrator.</p>
-        <button id="logout" class="primary">LOGOUT</button>
-      </main>
-    `;
-  } else {
-    app.innerHTML = `
-      <main class="card">
-        <h1>ZIP2APK AI</h1>
-        <h2>Welcome ${profile.full_name || user.email}</h2>
-        <p>Account type: ${profile.role}</p>
-        <p>Your account is connected successfully.</p>
-        <p>Real Android Build Service will be connected in the next stage.</p>
-        <button id="logout" class="primary">LOGOUT</button>
-      </main>
-    `;
-  }
+  app.innerHTML = `
+    <main class="card">
+      <h1>ZIP2APK AI</h1>
+      <h2 id="welcomeText"></h2>
+      <p id="accountType"></p>
+      <p id="dashboardMessage"></p>
+      <button id="logout" class="primary" type="button">
+        LOGOUT
+      </button>
+    </main>
+  `;
+
+  document.querySelector('#welcomeText').textContent =
+    'Welcome ' + (profile?.full_name || user.email || 'User');
+
+  document.querySelector('#accountType').textContent =
+    'Account type: ' + (profile?.role || 'USER');
+
+  document.querySelector('#dashboardMessage').textContent =
+    error
+      ? 'Your account is connected. Profile details are still being prepared.'
+      : 'Your account is connected successfully. The real APK build service will be connected in the next stage.';
 
   document.querySelector('#logout').onclick = async () => {
     await supabase.auth.signOut();
@@ -208,6 +213,8 @@ async function showDashboard() {
 
 render();
 
-supabase.auth.getSession().then(({ data }) => {
-  if (data.session) showDashboard();
+supabase.auth.getSession().then(({ data, error }) => {
+  if (!error && data.session) {
+    showDashboard();
+  }
 });
