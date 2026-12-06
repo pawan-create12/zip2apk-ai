@@ -1,0 +1,123 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: Arial, sans-serif;
+  color: #ffffff;
+  background: linear-gradient(135deg, #080d1b, #172554);
+}
+
+header {
+  text-align: center;
+  padding: 35px 15px 15px;
+}
+
+header h2 {
+  font-size: 32px;
+  margin: 0;
+}
+
+header h2 span {
+  color: #38bdf8;
+}
+
+header p {
+  color: #b8c5df;
+}
+
+main {
+  width: 100%;
+  max-width: 480px;
+  margin: 30px auto;
+  padding: 15px;
+}
+
+.card {
+  background: #172238;
+  border: 1px solid #334155;
+  border-radius: 18px;
+  padding: 28px 22px;
+  box-shadow: 0 15px 40px #0005;
+}
+
+.card h1 {
+  text-align: center;
+  margin-top: 0;
+}
+
+.card p {
+  text-align: center;
+  color: #cbd5e1;
+}
+
+.tabs {
+  display: flex;
+  gap: 10px;
+  margin: 25px 0;
+}
+
+.tabs button {
+  flex: 1;
+  padding: 12px;
+  background: #263650;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+}
+
+input {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  margin: 14px 0;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  background: #0f172a;
+  color: white;
+  font-size: 15px;
+}
+
+input::placeholder {
+  color: #94a3b8;
+}
+
+.primary,
+.guest {
+  width: 100%;
+  padding: 14px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.primary {
+  background: #0284c7;
+  color: white;
+}
+
+.guest {
+  background: #263650;
+  color: white;
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+
+#message {
+  min-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 500px) {
+  main {
+    margin-top: 15px;
+  }
+}
