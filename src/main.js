@@ -118,7 +118,34 @@ function render() {
         <button class="primary" onclick="location.reload()">Back</button>
       </main>
     `;
+ 
+  document.querySelector('#resendBtn').onclick = async () => {
+    const email = document.querySelector('#email').value.trim();
+
+    if (!email) {
+      showMessage('Please enter your email address first.');
+      return;
+    }
+
+    const button = document.querySelector('#resendBtn');
+    button.disabled = true;
+
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email
+      });
+
+      if (error) throw error;
+
+      showMessage('Verification email sent. Please check your inbox and spam folder.');
+    } catch (error) {
+      showMessage(error.message);
+    } finally {
+      button.disabled = false;
+    }
   };
+ };
 }
 
 async function showDashboard() {
