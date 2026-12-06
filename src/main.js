@@ -7,6 +7,7 @@ const supabase = createClient(
 );
 
 const app = document.querySelector('#app');
+const BUCKET = 'android-projects';
 
 function showMessage(message) {
   const box = document.querySelector('#message');
@@ -104,7 +105,7 @@ function render() {
         showMessage(
           data.session
             ? 'Account created successfully.'
-            : 'Account created. Please verify your email. Use the resend button if needed.'
+            : 'Account created. Please verify your email.'
         );
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -127,7 +128,7 @@ function render() {
     const email = emailInput.value.trim();
 
     if (!email) {
-      showMessage('Please enter your registered email address first.');
+      showMessage('Enter your registered email first.');
       return;
     }
 
@@ -141,9 +142,7 @@ function render() {
 
       if (error) throw error;
 
-      showMessage(
-        'Verification email requested. Check your inbox and spam folder.'
-      );
+      showMessage('Verification email requested. Check inbox and spam.');
     } catch (error) {
       showMessage(error.message);
     } finally {
@@ -156,7 +155,7 @@ function render() {
       <main class="card">
         <h1>Guest Dashboard</h1>
         <p>Guest access selected.</p>
-        <p>The secure APK build service will be connected in a later stage.</p>
+        <p>Guest ZIP upload will be added in a later stage.</p>
         <button id="backBtn" class="primary" type="button">BACK</button>
       </main>
     `;
@@ -183,14 +182,35 @@ async function showDashboard() {
     .single();
 
   app.innerHTML = `
-    <main class="card">
-      <h1>ZIP2APK AI</h1>
-      <h2 id="welcomeText"></h2>
-      <p id="accountType"></p>
-      <p id="dashboardMessage"></p>
-      <button id="logout" class="primary" type="button">
-        LOGOUT
-      </button>
+    <header>
+      <h2>ZIP2APK <span>AI</span></h2>
+      <p>Upload ZIP. Fix Errors. Build APK.</p>
+    </header>
+
+    <main>
+      <section class="card">
+        <h1 id="welcomeText">Welcome</h1>
+        <p id="accountType">USER</p>
+
+        <h2>Upload Android Project</h2>
+        <p>Select your Android project ZIP file.</p>
+
+        <input id="zipFile" type="file" accept=".zip,application/zip">
+
+        <button id="uploadBtn" class="primary" type="button">
+          UPLOAD ZIP
+        </button>
+
+        <p id="message" role="status"></p>
+
+        <p id="buildStatus">
+          APK build engine is not connected yet.
+        </p>
+
+        <button id="logout" class="guest" type="button">
+          LOGOUT
+        </button>
+      </section>
     </main>
   `;
 
@@ -200,10 +220,58 @@ async function showDashboard() {
   document.querySelector('#accountType').textContent =
     'Account type: ' + (profile?.role || 'USER');
 
-  document.querySelector('#dashboardMessage').textContent =
-    error
-      ? 'Your account is connected. Profile details are still being prepared.'
-      : 'Your account is connected successfully. The real APK build service will be connected in the next stage.';
+  if (error) {
+    showMessage('Profile details are still being prepared.');
+  }
+
+  document.querySelector('#uploadBtn').onclick = async () => {
+    const fileInput = document.querySelector('#zipFile');
+    const button = document.querySelector('#uploadBtn');
+    const file = fileInput.files[0];
+
+    if (!file) {
+      showMessage('Please select a ZIP file first.');
+      return;
+    }
+
+    if (!file.name.toLowerCase().endsWith('.zip')) {
+      showMessage('Only ZIP files are allowed.');
+      return;
+    }
+
+    const maxSize = 100 * 1024 * 1024;
+
+    if (file.size > maxSize) {
+      showMessage('File size must be 100 MB or less.');
+      return;
+    }
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `${user.id}/${Date.now()}-${safeName}`;
+
+    button.disabled = true;
+    showMessage('Uploading ZIP file...');
+
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(filePath, file, {
+          cacheControl: '3600',
+          upsert: false,
+          contentType: 'application/zip'
+        });
+
+      if (uploadError) throw uploadError;
+
+      showMessage('ZIP uploaded successfully!');
+      document.querySelector('#buildStatus').textContent =
+        'Your ZIP is stored securely. APK build engine is not connected yet.';
+    } catch (uploadError) {
+      showMessage('Upload failed: ' + uploadError.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
 
   document.querySelector('#logout').onclick = async () => {
     await supabase.auth.signOut();
