@@ -125,6 +125,26 @@ async function showDashboard() {
 
   if (!user) return render();
 
+  document.querySelector('#resendBtn').onclick = async () => {
+    const email = document.querySelector('#email').value.trim();
+
+    if (!email) {
+      showMessage('Please enter your email address first.');
+      return;
+    }
+
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email
+    });
+
+    if (error) {
+      showMessage(error.message);
+    } else {
+      showMessage('Verification email sent. Please check your inbox and spam folder.');
+    }
+  };
+
   const { data: profile, error } = await supabase
     .from('profiles')
     .select('full_name, role')
