@@ -38,6 +38,7 @@ function render() {
         </form>
 
         <button id="guestBtn" class="guest">CONTINUE AS GUEST</button>
+        <button id="resendBtn" class="guest" type="button">RESEND VERIFICATION EMAIL</button>
         <p id="message" role="status"></p>
       </section>
     </main>
