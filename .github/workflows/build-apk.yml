@@ -1,115 +1,109 @@
 
-name: ZIP2APK AI - Android APK Builder
+name: ZIP2APK AI - Secure ZIP Validation
 
 on:
   workflow_dispatch:
     inputs:
       zip_download_url:
-        description: "Temporary signed URL of the uploaded ZIP"
+        description: "Temporary signed URL of uploaded ZIP"
         required: true
         type: string
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: zip2apk-validation
+  cancel-in-progress: false
 
 jobs:
-  build-apk:
+  validate-zip:
+    name: Validate Android Project ZIP
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
 
     steps:
-      - name: Prepare workspace
-        run: mkdir -p project
-
-      - name: Download Android project ZIP
+      - name: Download ZIP
         env:
           ZIP_URL: ${{ inputs.zip_download_url }}
         run: |
           set -e
           curl --fail --silent --show-error \
-            --location "$ZIP_URL" \
+            --location \
+            --max-time 120 \
+            "$ZIP_URL" \
             --output project.zip
-          test -s project.zip
-          test "$(stat -c%s project.zip)" -le 104857600
 
-      - name: Validate ZIP paths
+          test -s project.zip
+
+          SIZE=$(stat -c%s project.zip)
+          if [ "$SIZE" -gt 104857600 ]; then
+            echo "ZIP is larger than 100 MB."
+            exit 1
+          fi
+
+      - name: Inspect ZIP safely
         run: |
           python3 - <<'PY'
           import zipfile
+          import sys
 
-          with zipfile.ZipFile("project.zip") as z:
-              if len(z.infolist()) > 10000:
-                  raise SystemExit("Too many files")
+          try:
+              with zipfile.ZipFile("project.zip") as z:
+                  entries = z.infolist()
 
-              total = 0
-              for item in z.infolist():
-                  name = item.filename.replace("\\", "/")
-                  parts = name.split("/")
-                  if name.startswith("/") or ".." in parts:
-                      raise SystemExit("Unsafe ZIP path detected")
-                  total += item.file_size
+                  if len(entries) > 10000:
+                      raise ValueError("Too many files in ZIP")
 
-              if total > 524288000:
-                  raise SystemExit("Uncompressed ZIP too large")
+                  total_size = 0
+                  names = []
 
-              z.extractall("project")
+                  for item in entries:
+                      name = item.filename.replace("\\", "/")
+                      parts = name.split("/")
+
+                      if name.startswith("/") or ".." in parts:
+                          raise ValueError("Unsafe ZIP path detected")
+
+                      if item.flag_bits & 1:
+                          raise ValueError("Encrypted ZIP entries are not supported")
+
+                      total_size += item.file_size
+                      if total_size > 524288000:
+                          raise ValueError("Uncompressed size exceeds 500 MB")
+
+                      names.append(name)
+
+                  has_settings = any(
+                      n.endswith("settings.gradle") or
+                      n.endswith("settings.gradle.kts")
+                      for n in names
+                  )
+
+                  has_app_gradle = any(
+                      n.endswith("app/build.gradle") or
+                      n.endswith("app/build.gradle.kts")
+                      for n in names
+                  )
+
+                  if not has_settings:
+                      raise ValueError("Gradle settings file not found")
+
+                  if not has_app_gradle:
+                      raise ValueError("Android app Gradle file not found")
+
+                  print("ZIP structure validation passed.")
+                  print("Files:", len(entries))
+                  print("Uncompressed bytes:", total_size)
+                  print("Android Gradle project files detected.")
+
+          except Exception as error:
+              print("Validation failed:", str(error))
+              sys.exit(1)
           PY
 
-      - name: Find Android Gradle project
-        id: project
+      - name: Report result
         run: |
-          SETTINGS=$(find project -type f \
-            \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -print -quit)
-
-          if [ -z "$SETTINGS" ]; then
-            echo "Android Gradle settings file not found"
-            exit 1
-          fi
-
-          ROOT=$(dirname "$SETTINGS")
-          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
-
-          if [ ! -f "$ROOT/gradlew" ]; then
-            echo "Gradle wrapper (gradlew) not found"
-            exit 1
-          fi
-
-          if [ ! -d "$ROOT/app" ]; then
-            echo "Android app module not found"
-            exit 1
-          fi
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Build real Android APK
-        working-directory: ${{ steps.project.outputs.root }}
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
-
-      - name: Find generated APK
-        id: apk
-        working-directory: ${{ steps.project.outputs.root }}
-        run: |
-          APK=$(find app/build/outputs/apk/debug \
-            -type f -name '*.apk' -print -quit)
-
-          if [ -z "$APK" ]; then
-            echo "APK file was not generated"
-            exit 1
-          fi
-
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-
-      - name: Save APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZIP2APK-AI-Debug-APK
-          path: ${{ steps.project.outputs.root }}/${{ steps.apk.outputs.path }}
-          if-no-files-found: error
-          retention-days: 1
+          echo "## ZIP2APK AI" >> "$GITHUB_STEP_SUMMARY"
+          echo "ZIP structure validation completed." >> "$GITHUB_STEP_SUMMARY"
+          echo "No uploaded Gradle scripts were executed." >> "$GITHUB_STEP_SUMMARY"
+          echo "No APK was built in this validation-only workflow." >> "$GITHUB_STEP_SUMMARY"
