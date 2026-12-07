@@ -1,0 +1,115 @@
+
+name: ZIP2APK AI - Android APK Builder
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_download_url:
+        description: "Temporary signed URL of the uploaded ZIP"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Prepare workspace
+        run: mkdir -p project
+
+      - name: Download Android project ZIP
+        env:
+          ZIP_URL: ${{ inputs.zip_download_url }}
+        run: |
+          set -e
+          curl --fail --silent --show-error \
+            --location "$ZIP_URL" \
+            --output project.zip
+          test -s project.zip
+          test "$(stat -c%s project.zip)" -le 104857600
+
+      - name: Validate ZIP paths
+        run: |
+          python3 - <<'PY'
+          import zipfile
+
+          with zipfile.ZipFile("project.zip") as z:
+              if len(z.infolist()) > 10000:
+                  raise SystemExit("Too many files")
+
+              total = 0
+              for item in z.infolist():
+                  name = item.filename.replace("\\", "/")
+                  parts = name.split("/")
+                  if name.startswith("/") or ".." in parts:
+                      raise SystemExit("Unsafe ZIP path detected")
+                  total += item.file_size
+
+              if total > 524288000:
+                  raise SystemExit("Uncompressed ZIP too large")
+
+              z.extractall("project")
+          PY
+
+      - name: Find Android Gradle project
+        id: project
+        run: |
+          SETTINGS=$(find project -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -print -quit)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "Android Gradle settings file not found"
+            exit 1
+          fi
+
+          ROOT=$(dirname "$SETTINGS")
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+
+          if [ ! -f "$ROOT/gradlew" ]; then
+            echo "Gradle wrapper (gradlew) not found"
+            exit 1
+          fi
+
+          if [ ! -d "$ROOT/app" ]; then
+            echo "Android app module not found"
+            exit 1
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build real Android APK
+        working-directory: ${{ steps.project.outputs.root }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Find generated APK
+        id: apk
+        working-directory: ${{ steps.project.outputs.root }}
+        run: |
+          APK=$(find app/build/outputs/apk/debug \
+            -type f -name '*.apk' -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "APK file was not generated"
+            exit 1
+          fi
+
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Save APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZIP2APK-AI-Debug-APK
+          path: ${{ steps.project.outputs.root }}/${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+          retention-days: 1
